@@ -4,15 +4,27 @@ set $mod Mod1
 font pango:PlemolKRConsole Nerd Font Mono 11
 
 # 창 → 워크스페이스 자동 배정
-assign [class="org.wezfurlong.wezterm"] 1
+assign [class="Xfce4-terminal"] 1
+
+# 새 터미널 창은 타일 분할 대신 스택(겹쳐서, 탭으로 전환)으로 뜨도록
+for_window [class="^(Xfce4-terminal|Lxterminal|kitty|st)$"] layout stacking
 
 # 시작 시 앱 실행
 exec --no-startup-id setxkbmap -option ctrl:nocaps
 exec --no-startup-id env DISPLAY=:0 ~/.config/i3/xclip-sync.sh
-exec --no-startup-id env GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx wezterm-launch start --always-new-process
+exec --no-startup-id env GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx GDK_CORE_DEVICE_EVENTS=1 xfce4-terminal
 
 # 단축키 (Alt+Ctrl+키)
-bindsym $mod+Ctrl+i exec env GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx LIBGL_ALWAYS_SOFTWARE=1 kitty
+# 기본 터미널: xfce4-terminal (VTE/Cairo 렌더링 — GPU 가속을 타지 않아
+#              Snapdragon/non-Snapdragon 어느 쪽에서도 안전, fcitx5-gtk3 안정 연동)
+bindsym $mod+Ctrl+i exec env GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx GDK_CORE_DEVICE_EVENTS=1 xfce4-terminal
+# 보조 터미널: lxterminal (더 가벼운 VTE)
+bindsym $mod+Ctrl+u exec env GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx lxterminal
+# 보조 터미널: st (가장 가벼움, Xft 기반; st-safe가 fcitx 유무를 감지해 IME 설정)
+bindsym $mod+Ctrl+y exec st-safe
+# kitty (OpenGL 렌더링) — kitty-launch가 GPU를 감지해서
+#   Adreno(Snapdragon): 하드웨어 가속 그대로 / 그 외(Mali 등): LIBGL_ALWAYS_SOFTWARE=1
+bindsym $mod+Ctrl+o exec env GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx kitty-launch
 
 bindsym $mod+Ctrl+d exec dmenu_run -fn "PlemolKRConsole Nerd Font Mono:pixelsize=32" -nb "#1a1b26" -nf "#c0caf5" -sb "#7aa2f7" -sf "#1a1b26"
 bindsym Mod4+r exec rofi -show drun
@@ -35,6 +47,8 @@ bindsym $mod+Ctrl+Shift+l move right
 
 # 레이아웃
 bindsym $mod+Ctrl+s layout stacking
+# wezterm (GPU 감지 자동 분기) — wezterm-launch가 Adreno면 WebGPU 가속,
+#   그 외(Mali 등)면 Software 렌더러 설정으로 실행
 bindsym $mod+Ctrl+w exec env GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx wezterm-launch start --always-new-process
 bindsym $mod+Ctrl+e layout toggle split
 bindsym $mod+Ctrl+f fullscreen toggle

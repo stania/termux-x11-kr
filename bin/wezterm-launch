@@ -1,10 +1,14 @@
 #!/bin/sh
-# GPU 감지: /dev/kgsl-3d0 존재 = Adreno (turnip WebGPU)
-#           없으면 Mali 등 → Software 렌더러
-if [ -e /dev/kgsl-3d0 ]; then
+# wezterm-launch — GPU에 맞는 wezterm 설정으로 실행
+#           Adreno(Snapdragon) → turnip Vulkan/WebGPU 가속
+#           그 외(Mali 등 non-Snapdragon) → Software 렌더러
+SELF="$(readlink -f "$0" 2>/dev/null || realpath "$0")"
+. "$(dirname "$SELF")/gpu-detect.sh"
+
+if [ "$Y700_GPU" = adreno ]; then
   exec env \
     VK_ICD_FILENAMES=/data/data/com.termux/files/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json \
-    wezterm --config-file "$HOME/.config/wezterm/wezterm.lua" "$@"
+    wezterm --config-file "$HOME/.config/wezterm/wezterm-webgpu.lua" "$@"
 else
   exec wezterm --config-file "$HOME/.config/wezterm/wezterm-software.lua" "$@"
 fi

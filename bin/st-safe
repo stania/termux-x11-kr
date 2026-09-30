@@ -1,0 +1,8 @@
+#!/bin/sh
+# st-safe — fcitx5가 떠 있을 때만 XMODIFIERS(XIM)를 설정해서
+#           IME가 없을 때 st가 XIM 연결 실패로 죽는 것을 회피한다.
+if pgrep -x fcitx5 >/dev/null 2>&1; then
+  exec env XMODIFIERS=@im=fcitx st "$@"
+else
+  exec st "$@"
+fi

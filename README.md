@@ -1,17 +1,21 @@
 # Y700 Termux X11 데스크탑 환경
 
-Lenovo Legion Y700 2023 태블릿에서 Termux + X11 기반의 리눅스 데스크탑 환경을 구성한 설정 모음입니다.
+Termux + X11 기반의 리눅스 데스크탑 환경을 구성한 설정 모음입니다.
+원래 Lenovo Legion Y700(Snapdragon/Adreno)용으로 시작했지만, `bin/gpu-detect.sh`로
+런타임에 GPU를 감지해 **같은 저장소로 Snapdragon(Adreno)/그 외(Mali 등
+non-Snapdragon) 기기를 모두 커버**합니다.
 
 ![스크린샷](assets/screenshot.png)
 
-## 하드웨어
+## 하드웨어 (테스트된 기기)
 
-| 항목 | 사양 |
-|------|------|
-| 기기 | Lenovo Legion Y700 (2023) |
-| SoC | Qualcomm Snapdragon 8 Gen 1 |
-| GPU | Adreno 730 |
-| 디스플레이 | 8.8인치 2560×1600 (~343 PPI) |
+| 기기 | SoC | GPU | 비고 |
+|------|-----|-----|------|
+| Lenovo Legion Y700 (2023) | Qualcomm Snapdragon 8 Gen 1 | Adreno 730 | WebGPU/turnip 하드웨어 가속 경로 |
+| Alldocube iPlay 70 mini Pro | (non-Snapdragon) | Mali | Software 렌더러 경로 (GL 가속 시 드라이버 크래시 회피) |
+
+> 디스플레이 해상도/DPI는 기기마다 다르므로 아래 HiDPI 섹션의 값(`Xft.dpi`,
+> 폰트 크기 등)은 기기별로 조정이 필요합니다.
 
 ## 구성 요소
 
@@ -19,7 +23,8 @@ Lenovo Legion Y700 2023 태블릿에서 Termux + X11 기반의 리눅스 데스�
 |------|-----------|
 | X11 서버 | Termux:X11 |
 | 윈도우 매니저 | i3wm |
-| 터미널 | WezTerm (WebGPU + turnip 하드웨어 가속) |
+| 터미널 (기본) | xfce4-terminal (VTE/Cairo, GPU 비의존 — 어느 기기에서나 안전) |
+| 터미널 (보조) | lxterminal, st / kitty, WezTerm (GPU 감지 자동 분기, 아래 참고) |
 | 런처 | rofi (Arc-Dark 테마) / dmenu |
 | 알림 | dunst |
 | 한국어 입력 | fcitx5 |
@@ -32,9 +37,25 @@ Lenovo Legion Y700 2023 태블릿에서 Termux + X11 기반의 리눅스 데스�
 
 ## 팁
 
-### GPU 하드웨어 가속
+### GPU 하드웨어 가속 (Snapdragon/Adreno vs 그 외)
 
-WezTerm이 Adreno 730을 직접 사용합니다. Android에서 `/dev/kgsl-3d0`는 root 없이 접근 가능하며, Mesa turnip ICD를 통해 Vulkan 하드웨어 가속이 동작합니다. 기존 LLVMpipe(소프트웨어) 렌더러 사용 시 폰트 아틀라스 깨짐 현상이 있었으나 turnip 전환 후 해결됐습니다.
+`bin/gpu-detect.sh`가 `/dev/kgsl-3d0`(Adreno 커널 드라이버 노드, root 없이 접근 가능) 존재 여부로
+GPU를 판별해서 `Y700_GPU=adreno|other`를 내보냅니다. `wezterm-launch`/`kitty-launch`가
+이 값을 보고 분기합니다:
+
+- **Adreno (Snapdragon)**: Mesa turnip ICD로 Vulkan/WebGPU 하드웨어 가속 사용. 기존
+  LLVMpipe(소프트웨어) 렌더러 사용 시 폰트 아틀라스 깨짐 현상이 있었으나 turnip 전환 후 해결됨.
+- **그 외 (Mali 등 non-Snapdragon)**: `LIBGL_ALWAYS_SOFTWARE=1` 등으로 강제 소프트웨어 렌더링.
+  일부 Mali GL 드라이버는 termux-x11 위에서 GPU 가속 시 크래시하므로, 기본 터미널을
+  GPU를 아예 타지 않는 **xfce4-terminal(VTE/Cairo)** 로 두고, kitty/wezterm은
+  보조 옵션으로만 제공.
+
+### xfce4-terminal이 안 뜰 때
+
+`org.gnome.desktop.interface` GSettings 스키마가 없으면 xfce4-terminal이 창을 띄우기도
+전에 `GLib-GIO-ERROR`로 즉시 죽습니다(키바인딩을 눌러도 아무 반응 없는 것처럼 보임).
+`gsettings-desktop-schemas` 패키지(`termux-x11` repo에 있음, `install.sh`가 설치)가
+원인이니, 수동 설치 시에는 이 패키지가 빠지지 않았는지 먼저 확인하세요.
 
 ### HiDPI 대응
 

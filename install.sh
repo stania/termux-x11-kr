@@ -48,6 +48,11 @@ if [ "$IS_TERMUX" -eq 1 ]; then
     termux-x11-nightly \
     i3 \
     wezterm \
+    xfce4-terminal \
+    lxterminal \
+    kitty \
+    st \
+    gsettings-desktop-schemas \
     rofi dunst \
     ranger feh mupdf-tools \
     fcitx5 \
@@ -64,6 +69,8 @@ if [ "$IS_TERMUX" -eq 1 ]; then
     fzf \
     fd \
     vulkan-tools
+  # gsettings-desktop-schemas 누락 시 xfce4-terminal이 org.gnome.desktop.interface
+  # 스키마를 못 찾아 GLib-GIO-ERROR로 즉시 죽는다 (창이 아예 안 뜸). x11-repo에 있음.
   # xrdb / xrandr: x11-repo 패키지명이 기기마다 다를 수 있음
   pkg install -y xrdb xrandr 2>/dev/null || \
     pkg install -y xorg-xrdb xorg-xrandr 2>/dev/null || \
@@ -78,8 +85,12 @@ if [ "$IS_TERMUX" -eq 1 ]; then
   link "$REPO_DIR/dotfiles/.Xresources"  "$HOME/.Xresources"
 
   mkdir -p "$HOME/.config/wezterm"
-  link "$REPO_DIR/dotfiles/.config/wezterm/wezterm.lua"          "$HOME/.config/wezterm/wezterm.lua"
+  link "$REPO_DIR/dotfiles/.config/wezterm/wezterm-webgpu.lua"   "$HOME/.config/wezterm/wezterm-webgpu.lua"
   link "$REPO_DIR/dotfiles/.config/wezterm/wezterm-software.lua" "$HOME/.config/wezterm/wezterm-software.lua"
+
+  mkdir -p "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
+  link "$REPO_DIR/dotfiles/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml" \
+       "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml"
 
   mkdir -p "$HOME/.config/i3"
   link "$REPO_DIR/dotfiles/.config/i3/config"          "$HOME/.config/i3/config"
@@ -96,6 +107,43 @@ if [ "$IS_TERMUX" -eq 1 ]; then
 
   mkdir -p "$HOME/.config/fcitx5"
   link "$REPO_DIR/dotfiles/.config/fcitx5/profile" "$HOME/.config/fcitx5/profile"
+
+  # --- 글꼴 설치 (fontconfig가 스캔하는 시스템 폰트 디렉터리) ---
+  FONT_DIR="${PREFIX:-/data/data/com.termux/files/usr}/share/fonts/TTF"
+  mkdir -p "$FONT_DIR"
+
+  if fc-list 2>/dev/null | grep -q "PlemolKRConsole Nerd Font Mono"; then
+    log "PlemolKRConsole Nerd Font Mono 이미 설치됨"
+  else
+    log "PlemolKRConsole Nerd Font Mono 설치 (한글 프로그래밍 폰트 + Nerd Font 아이콘)"
+    PLEMOL_URL=$(curl -fsL https://api.github.com/repos/soomtong/PlemolKR/releases/latest \
+      | grep -oE '"browser_download_url": *"[^"]*PlemolKRConsole\.zip"' \
+      | head -1 | sed -E 's/.*"(https[^"]+)"/\1/')
+    if [ -n "$PLEMOL_URL" ]; then
+      TMPZIP="$(mktemp)"
+      curl -fsL -o "$TMPZIP" "$PLEMOL_URL"
+      unzip -o -j "$TMPZIP" \
+        "PlemolKRConsole-Regular.ttf" "PlemolKRConsole-Bold.ttf" \
+        "PlemolKRConsole-Italic.ttf" "PlemolKRConsole-BoldItalic.ttf" \
+        -d "$FONT_DIR" >/dev/null
+      rm -f "$TMPZIP"
+    else
+      warn "PlemolKRConsole 릴리스 URL을 찾지 못함 — 수동 설치 필요"
+    fi
+  fi
+
+  if fc-list 2>/dev/null | grep -q "Noto Sans Symbols 2"; then
+    log "Noto Sans Symbols 2 이미 설치됨"
+  else
+    # PlemolKRConsole/일반 폰트에 없는 심볼(예: Claude Code의 ⏵⏵ U+23F5)을 위한 폴백.
+    # Android 시스템의 Noto Sans Symbols는 축소판이라 이 글리프가 빠져 있어 별도 설치 필요.
+    log "Noto Sans Symbols 2 설치 (누락된 심볼 글리프 폴백용)"
+    curl -fsL -o "$FONT_DIR/NotoSansSymbols2-Regular.ttf" \
+      "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssymbols2/NotoSansSymbols2-Regular.ttf" \
+      || warn "Noto Sans Symbols 2 다운로드 실패 — 일부 심볼 글리프가 깨져 보일 수 있음"
+  fi
+
+  fc-cache -f >/dev/null 2>&1 || true
 
   mkdir -p "$HOME/.termux"
   link "$REPO_DIR/dotfiles/.config/termux/termux.properties" "$HOME/.termux/termux.properties"
@@ -123,7 +171,10 @@ link "$REPO_DIR/dotfiles/.tmux.conf" "$HOME/.tmux.conf"
 mkdir -p "$HOME/.local/bin"
 ln -sf "$REPO_DIR/bin/tmux-clipboard"  "$HOME/.local/bin/tmux-clipboard"
 ln -sf "$REPO_DIR/bin/xdg-open"        "$HOME/.local/bin/xdg-open"
+ln -sf "$REPO_DIR/bin/gpu-detect.sh"   "$HOME/.local/bin/gpu-detect.sh"
 ln -sf "$REPO_DIR/bin/wezterm-launch"  "$HOME/.local/bin/wezterm-launch"
+ln -sf "$REPO_DIR/bin/kitty-launch"    "$HOME/.local/bin/kitty-launch"
+ln -sf "$REPO_DIR/bin/st-safe"         "$HOME/.local/bin/st-safe"
 
 # =============================================================================
 # proot / 그 외 환경 전용 도구
