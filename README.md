@@ -49,17 +49,6 @@ GPU를 판별해서 `DEVICE_GPU=adreno|other`를 내보냅니다. `wezterm-launc
   GPU를 아예 타지 않는 **xfce4-terminal(VTE/Cairo)** 로 두고, kitty/wezterm은
   보조 옵션으로만 제공.
 
-### 터미널 입력 지연 (Z Fold8)
-
-키 입력부터 화면이 바뀔 때까지 잰 값입니다. Fold8에서 WezTerm이 느린 원인은 아직 해결하지
-못했고, GPU를 쓰지 않는 xfce4-terminal을 기본으로 두어 피하고 있습니다.
-
-| 터미널 | 지연 |
-|--------|------|
-| st | 약 7ms |
-| xfce4-terminal (기본) | 약 18ms |
-| WezTerm (WebGPU/turnip) | 약 570ms |
-
 ### 프로세스가 갑자기 죽을 때
 
 Android 12 이상은 앱의 하위 프로세스를 제한해 X11 세션이나 sshd가 강제 종료될 수 있습니다.
