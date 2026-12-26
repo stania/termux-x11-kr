@@ -39,7 +39,8 @@ T0=$(date +%s)
 export PATH="$HOME/.local/bin:$PATH"
 
 # 기기별 X 서버 옵션
-X11_ARGS=()
+# -noreset: 마지막 클라이언트가 끊길 때 서버가 초기화되면 xrdb로 넣은 Xft.dpi가 사라진다
+X11_ARGS=(-noreset)
 case "$(getprop ro.soc.model 2>/dev/null)" in
   # Galaxy Z Fold8 (Adreno 840): DRI3가 켜져 있으면 WezTerm(WebGpu/turnip)이
   # 창을 만드는 순간 X 서버가 네이티브 크래시로 죽는다.
@@ -82,7 +83,6 @@ slog "am start Termux:X11 (2차, 재연결 보강)"
 am start -n com.termux.x11/.MainActivity >/dev/null 2>&1
 sleep 1
 
-xrdb -merge ~/.Xresources 2>/dev/null
 xrandr --dpi 192 2>/dev/null
 setxkbmap -option ctrl:nocaps 2>/dev/null
 
@@ -96,6 +96,9 @@ export QT_IM_MODULE=fcitx
 export XMODIFIERS=@im=fcitx
 fcitx5 -d 2>/dev/null
 sleep 1
+
+# fcitx5가 접속을 유지하는 상태에서 적용한다 (서버 리셋으로 지워지는 것 방지)
+xrdb -merge ~/.Xresources || slog "경고: xrdb 실패 — 글자가 작게 보일 수 있음"
 
 # 크래시 조사용 하트비트: i3 로 exec 해도 PID($$)가 유지되므로 이 PID 를 감시한다.
 # 로그: ~/.local/state/x11-heartbeat/heartbeat.log, 이 Termux 화면에도 "[hb] ..." 로 출력
