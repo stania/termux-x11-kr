@@ -13,6 +13,7 @@ non-Snapdragon) 기기를 모두 커버**합니다.
 |------|-----|-----|------|
 | Lenovo Legion Y700 (2023) | Qualcomm Snapdragon 8 Gen 1 | Adreno 730 | WebGPU/turnip 하드웨어 가속 경로 |
 | Alldocube iPlay 70 mini Pro | (non-Snapdragon) | Mali | Software 렌더러 경로 (GL 가속 시 드라이버 크래시 회피) |
+| Samsung Galaxy Z Fold8 | Qualcomm SM8850 | Adreno 840 | WebGPU/turnip 경로. X 서버는 `-disable-dri3` 필요 (`start-x11.sh`가 자동 적용) |
 
 > 디스플레이 해상도/DPI는 기기마다 다르므로 아래 HiDPI 섹션의 값(`Xft.dpi`,
 > 폰트 크기 등)은 기기별로 조정이 필요합니다.

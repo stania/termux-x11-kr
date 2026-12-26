@@ -44,6 +44,8 @@ if [ "$IS_TERMUX" -eq 1 ]; then
   log "Termux 패키지 설치 (이미 설치된 항목은 건너뜀)"
   pkg install -y x11-repo
   pkg update   # x11-repo 추가 후 패키지 목록 갱신
+  # make: xdg-utils(wezterm 의존성)의 postinst가 cpan으로 Perl 모듈을 빌드할 때 필요
+  pkg install -y make
   pkg install -y \
     termux-x11-nightly \
     i3 \
@@ -55,9 +57,9 @@ if [ "$IS_TERMUX" -eq 1 ]; then
     gsettings-desktop-schemas \
     rofi dunst \
     ranger feh mupdf-tools \
-    fcitx5 \
+    fcitx5 fcitx5-hangul fcitx5-gtk3 \
     mesa mesa-vulkan-icd-freedreno \
-    fontconfig \
+    fontconfig fontconfig-utils unzip \
     xclip \
     dmenu \
     openssh \
@@ -75,10 +77,6 @@ if [ "$IS_TERMUX" -eq 1 ]; then
   pkg install -y xrdb xrandr 2>/dev/null || \
     pkg install -y xorg-xrdb xorg-xrandr 2>/dev/null || \
     warn "xrdb/xrandr 설치 실패 — DPI 설정이 적용되지 않을 수 있음"
-  # 폰트: Termux 패키지명 불일치 가능
-  pkg install -y noto-fonts-cjk 2>/dev/null || \
-    pkg install -y fonts-noto-cjk 2>/dev/null || \
-    warn "noto-fonts-cjk 설치 실패 — 폰트를 수동으로 설치하세요"
 
   log "dotfile symlink (Termux)"
   link "$REPO_DIR/start-x11.sh"          "$HOME/start-x11.sh"
@@ -89,8 +87,9 @@ if [ "$IS_TERMUX" -eq 1 ]; then
   link "$REPO_DIR/dotfiles/.config/wezterm/wezterm-software.lua" "$HOME/.config/wezterm/wezterm-software.lua"
 
   mkdir -p "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
-  link "$REPO_DIR/dotfiles/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml" \
-       "$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml"
+  # 글자 크기가 기기마다 다르고 xfconfd가 직접 고쳐 쓰는 파일이라, 처음 한 번만 복사한다
+  XFT="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml"
+  [ -e "$XFT" ] || cp "$REPO_DIR/dotfiles/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml" "$XFT"
 
   mkdir -p "$HOME/.config/i3"
   link "$REPO_DIR/dotfiles/.config/i3/config"          "$HOME/.config/i3/config"
@@ -132,6 +131,16 @@ if [ "$IS_TERMUX" -eq 1 ]; then
     fi
   fi
 
+  # Termux에 noto-fonts-cjk 패키지가 없어 직접 받는다 (Android 시스템 폰트로 이미 잡히면 생략)
+  if fc-list 2>/dev/null | grep -q "Noto Sans CJK KR"; then
+    log "Noto Sans CJK KR 이미 있음"
+  else
+    log "Noto Sans CJK KR 설치"
+    curl -fsL -o "$FONT_DIR/NotoSansCJKkr-Regular.otf" \
+      "https://github.com/notofonts/noto-cjk/raw/main/Sans/OTF/Korean/NotoSansCJKkr-Regular.otf" \
+      || warn "Noto Sans CJK KR 다운로드 실패 — 폰트를 수동으로 설치하세요"
+  fi
+
   if fc-list 2>/dev/null | grep -q "Noto Sans Symbols 2"; then
     log "Noto Sans Symbols 2 이미 설치됨"
   else
@@ -149,15 +158,27 @@ if [ "$IS_TERMUX" -eq 1 ]; then
   link "$REPO_DIR/dotfiles/.config/termux/termux.properties" "$HOME/.termux/termux.properties"
 
   # sshd 서비스 활성화 (termux-services runit)
-  # sv start 는 runsvdir 데몬이 필요하므로 호출하지 않음 — Termux 재시작 시 자동 기동
-  SSHD_SV="${PREFIX:-/data/data/com.termux/files/usr}/etc/sv/sshd"
-  SSHD_RUN="${PREFIX:-/data/data/com.termux/files/usr}/var/service/sshd"
-  if [ -d "$SSHD_SV" ]; then
+  # openssh 패키지가 var/service/sshd 를 직접 설치하며, down 파일이 있으면 자동 시작하지 않는다.
+  # 이미 수동 sshd가 8022를 쓰고 있을 수 있어 여기서 바로 띄우지는 않는다 (Termux 재시작 시 기동).
+  TPREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+  if [ -d "$TPREFIX/var/service/sshd" ]; then
     log "sshd 서비스 활성화 (Termux 재시작 시 자동 시작)"
-    mkdir -p "$(dirname "$SSHD_RUN")"
-    ln -sf "$SSHD_SV" "$SSHD_RUN"
+    rm -f "$TPREFIX/var/service/sshd/down"
   else
-    warn "sshd sv 스크립트 없음 — openssh 설치 확인 후 수동으로: sv-enable sshd"
+    warn "sshd 서비스 디렉터리 없음 — openssh 설치 확인 후 수동으로: sv-enable sshd"
+  fi
+
+  # sv / sv-enable 은 SVDIR 이 없으면 "unable to change to service directory" 로 실패한다
+  if ! grep -qs SVDIR "$HOME/.zshenv"; then
+    printf '%s\n' "export SVDIR=$TPREFIX/var/service" "export LOGDIR=$TPREFIX/var/log" >> "$HOME/.zshenv"
+  fi
+
+  # 재부팅 후 서비스 자동 시작 (Play 버전 Termux 내장, F-Droid 버전은 Termux:Boot 앱 필요)
+  mkdir -p "$HOME/.termux/boot"
+  if [ ! -e "$HOME/.termux/boot/start-services" ]; then
+    printf '%s\n' "#!$TPREFIX/bin/sh" "export PREFIX=$TPREFIX" 'export PATH=$PREFIX/bin:$PATH' \
+      '. $PREFIX/etc/profile.d/start-services.sh' > "$HOME/.termux/boot/start-services"
+    chmod 700 "$HOME/.termux/boot/start-services"
   fi
 fi
 
@@ -175,6 +196,7 @@ ln -sf "$REPO_DIR/bin/gpu-detect.sh"   "$HOME/.local/bin/gpu-detect.sh"
 ln -sf "$REPO_DIR/bin/wezterm-launch"  "$HOME/.local/bin/wezterm-launch"
 ln -sf "$REPO_DIR/bin/kitty-launch"    "$HOME/.local/bin/kitty-launch"
 ln -sf "$REPO_DIR/bin/st-safe"         "$HOME/.local/bin/st-safe"
+ln -sf "$REPO_DIR/bin/x11-heartbeat"   "$HOME/.local/bin/x11-heartbeat"
 
 # =============================================================================
 # proot / 그 외 환경 전용 도구

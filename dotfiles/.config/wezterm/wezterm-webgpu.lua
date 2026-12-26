@@ -27,4 +27,9 @@ config.keys = {
   },
 }
 
+-- 기기별 설정(저장소에 넣지 않음): ~/.config/wezterm/local.lua 가 있으면 적용
+--   예: return function(config) config.font_size = 13.0 end
+local ok, override = pcall(dofile, wezterm.home_dir .. "/.config/wezterm/local.lua")
+if ok and type(override) == "function" then override(config) end
+
 return config

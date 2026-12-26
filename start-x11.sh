@@ -15,8 +15,8 @@ if [ -z "${START_X11_NO_RESTART:-}" ]; then
     'i3/status.sh'         # 상태바 루프
     'i3/xclip-sync.sh'     # 클립보드 동기화 루프 (고아로 누적되기 쉬움)
     '^fcitx5'
-    '^xfconfd'
-    '^dbus-daemon .*--session'   # 이전 세션의 dbus (dbus-launch 가 매번 새로 띄움)
+    '(^|/)xfconfd'
+    '(^|/)dbus-daemon .*--session'   # 이전 세션의 dbus (dbus-launch 가 매번 새로 띄움)
   )
   for pat in "${KILL_PATTERNS[@]}"; do pkill -f "$pat" 2>/dev/null; done
 
@@ -35,13 +35,24 @@ mkdir -p "$(dirname "$SLOG")"
 slog() { printf '%s %s\n' "$(date '+%F %T')" "$*" | tee -a "$SLOG"; }
 T0=$(date +%s)
 
+# i3가 wezterm-launch 등을 찾을 수 있도록 (.zshrc를 거치지 않는 bash 실행 대비)
+export PATH="$HOME/.local/bin:$PATH"
+
+# 기기별 X 서버 옵션
+X11_ARGS=()
+case "$(getprop ro.soc.model 2>/dev/null)" in
+  # Galaxy Z Fold8 (Adreno 840): DRI3가 켜져 있으면 WezTerm(WebGpu/turnip)이
+  # 창을 만드는 순간 X 서버가 네이티브 크래시로 죽는다.
+  SM8850) X11_ARGS+=(-disable-dri3) ;;
+esac
+
 # X 서버가 실제로 떠 있는지는 프로세스로 판단한다.
 # (소켓 파일 $TMPDIR/.X11-unix/X0 은 서버가 죽어도 남는 stale 가능성이 있어
 #  소켓 존재만으로 판단하면 X 서버 없이 i3를 띄워 부팅이 실패한다.)
 if ! pgrep -f '^termux-x11' >/dev/null 2>&1; then
   rm -f "$TMPDIR/.X11-unix/X0" 2>/dev/null   # 죽은 서버가 남긴 stale 소켓 정리
-  slog "termux-x11 :0 시작"
-  termux-x11 :0 &
+  slog "termux-x11 :0 ${X11_ARGS[*]} 시작"
+  termux-x11 :0 "${X11_ARGS[@]}" &
   # 소켓이 준비될 때까지 대기 (최대 ~10초)
   for _ in $(seq 1 50); do
     [ -S "$TMPDIR/.X11-unix/X0" ] && break
