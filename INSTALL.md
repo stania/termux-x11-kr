@@ -3,8 +3,8 @@
 ## install.sh 사용법
 
 ```bash
-git clone https://github.com/stania/y700-term-kr ~/y700-term-kr
-cd ~/y700-term-kr
+git clone https://github.com/stania/termux-x11-kr ~/termux-x11-kr
+cd ~/termux-x11-kr
 ./install.sh
 ```
 
@@ -41,29 +41,30 @@ extra-keys = [['ESC', 'TAB', 'CTRL', 'ALT', 'COLON', 'UP', 'BKSP'], \
 
 ```bash
 pkg install git
-git clone https://github.com/stania/y700-term-kr ~/y700-term-kr
-~/y700-term-kr/install.sh
+git clone https://github.com/stania/termux-x11-kr ~/termux-x11-kr
+~/termux-x11-kr/install.sh
 ```
 
 `install.sh`가 수행하는 작업:
 - `pkg upgrade` 후 X11 환경에 필요한 모든 패키지 설치
-- dotfile symlink, sshd 서비스 자동 활성화 (`sv-enable sshd`)
+- dotfile symlink, sshd 서비스 자동 활성화 (Termux 재시작·재부팅 시 자동 시작)
+- 폰트 설치 (PlemolKRConsole, Noto Sans CJK KR, Noto Sans Symbols 2)
 - zsh 설치 및 기본 셸 변경
 
-주요 설치 패키지: termux-x11-nightly, i3, wezterm, rofi, dunst, fcitx5, mesa,
+주요 설치 패키지: termux-x11-nightly, i3, xfce4-terminal, wezterm, rofi, dunst, fcitx5, fcitx5-hangul, mesa,
 mesa-vulkan-icd-freedreno, fontconfig, xrdb, xrandr, xclip, dmenu, openssh,
-noto-fonts-cjk, jq, termux-api, termux-services, zsh, oh-my-posh, fzf, fd, vulkan-tools
+jq, termux-api, termux-services, zsh, oh-my-posh, fzf, fd, vulkan-tools
 
 설치 후 turnip ICD가 정상 로드됐는지 확인:
 
 ```bash
 vulkaninfo --summary 2>/dev/null | grep -E 'GPU|deviceType'
-# 결과: Turnip Adreno (TM) 730 / PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
+# 결과 예: Adreno (TM) 840 / PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
 ```
 
-## 2단계: 폰트 설치 (PlemolKRConsole)
+## 2단계: 폰트 확인
 
-`noto-fonts-cjk`는 `install.sh`가 자동 설치합니다. **PlemolKRConsole Nerd Font Mono**만 수동으로 설치합니다.
+폰트는 `install.sh`가 자동으로 설치합니다. 실패 경고가 나왔을 때만 아래처럼 직접 설치하세요.
 
 - 저장소: [soomtong/PlemolKR](https://github.com/soomtong/PlemolKR/releases) — PlemolJP 기반 한국어 특화 포크
 
@@ -85,8 +86,8 @@ proot-distro login ubuntu
 
 # Ubuntu 안에서:
 apt update && apt install zsh mosh git curl
-git clone https://github.com/stania/y700-term-kr ~/y700-term-kr
-cd ~/y700-term-kr && ./install.sh
+git clone https://github.com/stania/termux-x11-kr ~/termux-x11-kr
+cd ~/termux-x11-kr && ./install.sh
 ```
 
 proot/glibc 환경에서는 `install.sh`가 oh-my-posh aarch64 릴리스를 `~/.local/bin`에 내려받습니다.
@@ -127,13 +128,14 @@ Termux 네이티브에 sshd를 띄우고 SSH로 우회 진입합니다.
 **① Termux 네이티브에서 (proot 밖):**
 
 ```bash
-pkg install openssh
+# openssh 설치와 sshd 서비스 활성화는 install.sh가 처리합니다
 
 # 공개키 인증 활성화 — proot 에서 생성한 공개키를 등록
 cat /proc/1/root/data/data/com.termux/files/home/.ssh/id_ed25519_termux.pub \
   >> ~/.ssh/authorized_keys   # 경로는 환경에 따라 조정
 
-sshd   # 8022 포트로 시작; 재부팅 후엔 수동으로 다시 실행
+sv up sshd       # 8022 포트로 시작 (이미 떠 있으면 그대로)
+sv status sshd   # "run: sshd" 로 시작하면 정상
 ```
 
 **② proot 안에서:**
@@ -188,9 +190,16 @@ readelf -h "$(command -v oh-my-posh)" | grep Type   # Type: DYN 이어야 함
 `Type: EXEC`(non-PIE)면 Termux에서는 `pkg install oh-my-posh fzf`로 네이티브 PIE 버전을
 설치하세요. (PATH에 옛 EXEC 바이너리 경로가 앞서 있지 않은지도 확인)
 
+### xfce4-terminal 글자와 메뉴가 같이 작음
+`Xft.dpi`가 X 서버에 적용되지 않은 상태입니다. 확인하고 다시 넣은 뒤 터미널을 새로 띄우세요:
+```bash
+xrdb -query | grep dpi
+xrdb -merge ~/.Xresources
+```
+
 ### HiDPI - WezTerm 글자가 작음
 `config.dpi`는 X11에서 무시됩니다 (xcb가 물리 화면 크기를 0mm로 읽음).
-`font_size`를 직접 키우는 것으로 보정합니다:
+`~/.config/wezterm/local.lua`에서 `font_size`를 직접 조정합니다:
 ```lua
-config.font_size = 24.0  -- 14pt@192dpi 등가
+return function(config) config.font_size = 13.0 end
 ```

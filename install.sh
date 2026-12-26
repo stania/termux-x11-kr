@@ -1,10 +1,10 @@
 #!/bin/sh
-# install.sh — y700-term-kr dotfiles 배포 (멱등: 여러 번 실행해도 동일한 결과)
+# install.sh — termux-x11-kr dotfiles 배포 (멱등: 여러 번 실행해도 동일한 결과)
 # 대상: Termux 네이티브(aarch64 bionic) / proot Ubuntu(aarch64 glibc)
 #
 # 최소 부트스트랩:
-#   pkg install git && git clone https://github.com/stania/y700-term-kr ~/y700-term-kr
-#   ~/y700-term-kr/install.sh   ← 필요한 모든 것을 설치 후 ~/start-x11.sh 실행
+#   pkg install git && git clone https://github.com/stania/termux-x11-kr ~/termux-x11-kr
+#   ~/termux-x11-kr/install.sh   ← 필요한 모든 것을 설치 후 ~/start-x11.sh 실행
 set -eu
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"

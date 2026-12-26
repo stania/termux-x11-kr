@@ -1,22 +1,20 @@
-# Y700 Termux X11 데스크탑 환경
+# termux-x11-kr
 
-Termux + X11 기반의 리눅스 데스크탑 환경을 구성한 설정 모음입니다.
-원래 Lenovo Legion Y700(Snapdragon/Adreno)용으로 시작했지만, `bin/gpu-detect.sh`로
-런타임에 GPU를 감지해 **같은 저장소로 Snapdragon(Adreno)/그 외(Mali 등
-non-Snapdragon) 기기를 모두 커버**합니다.
+Android 폰·태블릿에서 Termux + X11로 쓰는 한국어 리눅스 데스크탑 환경 설정 모음입니다.
+Samsung Galaxy Z Fold8을 기준으로 맞춰져 있고, GPU를 런타임에 감지해(`bin/gpu-detect.sh`)
+Snapdragon(Adreno)과 그 외(Mali 등) 기기에서 같은 저장소를 씁니다.
 
 ![스크린샷](assets/screenshot.png)
 
-## 하드웨어 (테스트된 기기)
+## 테스트된 기기
 
-| 기기 | SoC | GPU | 비고 |
-|------|-----|-----|------|
-| Lenovo Legion Y700 (2023) | Qualcomm Snapdragon 8 Gen 1 | Adreno 730 | WebGPU/turnip 하드웨어 가속 경로 |
-| Alldocube iPlay 70 mini Pro | (non-Snapdragon) | Mali | Software 렌더러 경로 (GL 가속 시 드라이버 크래시 회피) |
-| Samsung Galaxy Z Fold8 | Qualcomm SM8850 | Adreno 840 | WebGPU/turnip 경로. X 서버는 `-disable-dri3` 필요 (`start-x11.sh`가 자동 적용) |
+| 기기 | SoC / GPU | 상태 |
+|------|-----------|------|
+| **Samsung Galaxy Z Fold8** | Snapdragon SM8850 / Adreno 840 | 현재 `master`의 기준 기기. X 서버에 `-disable-dri3` 필요 (`start-x11.sh`가 자동 적용) |
+| Alldocube iPlay 70 mini Pro | MediaTek MT6877 / Mali | Fold8 수정 이전 버전으로 사용. 현재 `master`는 미확인 |
+| Lenovo Legion Y700 (2023) | Snapdragon 8 Gen 1 / Adreno 730 | 최초 대상 기기. 당시 설정은 [`y700` 브랜치](../../tree/y700)에 보존. 현재 `master`는 미확인 |
 
-> 디스플레이 해상도/DPI는 기기마다 다르므로 아래 HiDPI 섹션의 값(`Xft.dpi`,
-> 폰트 크기 등)은 기기별로 조정이 필요합니다.
+> 화면 크기와 DPI가 기기마다 다르므로 [HiDPI 대응](#hidpi-대응)의 값은 기기별로 조정하세요.
 
 ## 구성 요소
 
@@ -41,7 +39,7 @@ non-Snapdragon) 기기를 모두 커버**합니다.
 ### GPU 하드웨어 가속 (Snapdragon/Adreno vs 그 외)
 
 `bin/gpu-detect.sh`가 `/dev/kgsl-3d0`(Adreno 커널 드라이버 노드, root 없이 접근 가능) 존재 여부로
-GPU를 판별해서 `Y700_GPU=adreno|other`를 내보냅니다. `wezterm-launch`/`kitty-launch`가
+GPU를 판별해서 `DEVICE_GPU=adreno|other`를 내보냅니다. `wezterm-launch`/`kitty-launch`가
 이 값을 보고 분기합니다:
 
 - **Adreno (Snapdragon)**: Mesa turnip ICD로 Vulkan/WebGPU 하드웨어 가속 사용. 기존
@@ -50,6 +48,23 @@ GPU를 판별해서 `Y700_GPU=adreno|other`를 내보냅니다. `wezterm-launch`
   일부 Mali GL 드라이버는 termux-x11 위에서 GPU 가속 시 크래시하므로, 기본 터미널을
   GPU를 아예 타지 않는 **xfce4-terminal(VTE/Cairo)** 로 두고, kitty/wezterm은
   보조 옵션으로만 제공.
+
+### 터미널 입력 지연 (Z Fold8)
+
+키 입력부터 화면이 바뀔 때까지 잰 값입니다. Fold8에서 WezTerm이 느린 원인은 아직 해결하지
+못했고, GPU를 쓰지 않는 xfce4-terminal을 기본으로 두어 피하고 있습니다.
+
+| 터미널 | 지연 |
+|--------|------|
+| st | 약 7ms |
+| xfce4-terminal (기본) | 약 18ms |
+| WezTerm (WebGPU/turnip) | 약 570ms |
+
+### 프로세스가 갑자기 죽을 때
+
+Android 12 이상은 앱의 하위 프로세스를 제한해 X11 세션이나 sshd가 강제 종료될 수 있습니다.
+**개발자 옵션 → 하위 프로세스 제한 해제**(Disable child process restrictions)를 켜세요.
+원인을 추적하려면 `~/.local/state/x11-heartbeat/heartbeat.log`를 확인합니다.
 
 ### xfce4-terminal이 안 뜰 때
 
@@ -62,9 +77,10 @@ GPU를 판별해서 `Y700_GPU=adreno|other`를 내보냅니다. `wezterm-launch`
 
 X11은 프로토콜 수준의 스케일링이 없어 앱마다 개별 설정이 필요합니다.
 
-- `~/.Xresources`: `Xft.dpi: 192`
+- `~/.Xresources`: `Xft.dpi: 192` — xfce4-terminal의 글자와 메뉴 크기를 함께 결정
+- xfce4-terminal: 우클릭 → Preferences → Appearance (설정 파일은 최초 1회만 복사되어 기기별로 유지)
 - `xrandr --dpi 192` (start-x11.sh에서 적용)
-- WezTerm: `font_size = 24.0` (96 DPI 렌더링 기준 2x 보정)
+- WezTerm: `~/.config/wezterm/local.lua`로 기기별 조정 (예: `return function(config) config.font_size = 13.0 end`)
 - rofi: `font: "... 21"` (config.rasi)
 - dmenu: `pixelsize=32` 플래그
 
@@ -117,7 +133,7 @@ proot 안 WezTerm에서 URL을 Ctrl+Click 하면 `xdg-open`을 통해 Android �
 ### Shift+Enter (WezTerm)
 
 Claude Code 등 일부 TUI 앱은 Enter와 Shift+Enter를 구분합니다(Shift+Enter = 줄바꿈, Enter = 전송).
-WezTerm은 기본적으로 둘을 동일한 `\r`로 전송하므로, `wezterm.lua`에서 kitty keyboard protocol 시퀀스를 명시적으로 매핑합니다.
+WezTerm은 기본적으로 둘을 동일한 `\r`로 전송하므로, `wezterm-webgpu.lua`/`wezterm-software.lua`에서 kitty keyboard protocol 시퀀스를 명시적으로 매핑합니다.
 
 ```lua
 config.keys = {

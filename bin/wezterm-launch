@@ -5,7 +5,7 @@
 SELF="$(readlink -f "$0" 2>/dev/null || realpath "$0")"
 . "$(dirname "$SELF")/gpu-detect.sh"
 
-if [ "$Y700_GPU" = adreno ]; then
+if [ "$DEVICE_GPU" = adreno ]; then
   exec env \
     VK_ICD_FILENAMES=/data/data/com.termux/files/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json \
     wezterm --config-file "$HOME/.config/wezterm/wezterm-webgpu.lua" "$@"

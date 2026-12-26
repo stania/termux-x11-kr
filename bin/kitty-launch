@@ -6,7 +6,7 @@
 SELF="$(readlink -f "$0" 2>/dev/null || realpath "$0")"
 . "$(dirname "$SELF")/gpu-detect.sh"
 
-if [ "$Y700_GPU" = adreno ]; then
+if [ "$DEVICE_GPU" = adreno ]; then
   exec kitty "$@"
 else
   exec env LIBGL_ALWAYS_SOFTWARE=1 kitty "$@"
