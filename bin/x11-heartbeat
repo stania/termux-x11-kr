@@ -1,0 +1,117 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# x11-heartbeat — X 세션 동안 주기적으로 상태를 기록해서 크래시 원인을 조사할 흔적을 남긴다.
+#   사용: x11-heartbeat <감시할 i3 PID> [간격초(기본 10)]
+#   로그: ~/.local/state/x11-heartbeat/heartbeat.log (1MB 넘으면 .1 로 회전)
+#   화면: stdout 이 터미널이면 "[hb] ..." 로 같이 출력 (끄려면 HB_QUIET=1)
+#
+# 판별 방법:
+#   - 마지막 heartbeat 줄 이후 "SESSION END" 가 없고 다음 세션 시작 때
+#     "PREVIOUS SESSION DIED ABNORMALLY" 가 찍히면 SIGKILL 등으로 강제 종료된 것.
+#   - 그 직전 줄의 mem_avail/swap/psi/procs/app_process 로 메모리 압박·프로세스 폭증 여부 확인.
+#   - 프로세스 fork 를 피하려고 /proc 을 bash 내장 read 로만 읽는다 (측정 자체가 부하가 되지 않게).
+I3_PID="${1:?usage: x11-heartbeat <i3-pid> [interval]}"
+INTERVAL="${2:-10}"
+
+DIR="$HOME/.local/state/x11-heartbeat"
+LOG="$DIR/heartbeat.log"
+MARK="$DIR/session.active"
+mkdir -p "$DIR"
+
+ts() { printf '%(%Y-%m-%d %H:%M:%S)T' -1; }
+# 파일에 기록하고, 표준출력이 터미널이면 같이 화면에도 찍는다 (HB_QUIET=1 이면 화면 출력 생략)
+log() {
+  local line
+  printf -v line '%s %s' "$(ts)" "$*"
+  printf '%s\n' "$line" >> "$LOG"
+  if [ -z "${HB_QUIET:-}" ] && [ -t 1 ]; then printf '[hb] %s\n' "$line"; fi
+}
+
+if [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 1048576 ]; then
+  mv -f "$LOG" "$LOG.1"
+fi
+
+# 이전 세션이 정상 종료 표식 없이 끝났는지 확인
+if [ -f "$MARK" ]; then
+  log "PREVIOUS SESSION DIED ABNORMALLY (marker left: $(tr '\n' ' ' < "$MARK"))"
+  prev_last="$(grep ' beat ' "$LOG" 2>/dev/null | tail -1)"
+  [ -n "$prev_last" ] && log "  last beat before death: ${prev_last#* }"
+fi
+printf 'i3_pid=%s started=%s\n' "$I3_PID" "$(ts)" > "$MARK"
+
+# cmdline 이 NUL 이 아니라 공백으로 이어진 한 문자열일 수 있어(프로세스가 argv 를 덮어씀)
+# 첫 단어만 잘라 basename 비교한다. fork 없이 bash 내장만 사용.
+is_x11() {
+  local c0=
+  [ -r "$1/cmdline" ] && read -r -d '' c0 < "$1/cmdline"
+  c0=${c0%% *}
+  [ "${c0##*/}" = termux-x11 ]
+}
+
+clean_exit() { log "SESSION END (heartbeat exiting: $1)"; rm -f "$MARK"; exit 0; }
+trap 'clean_exit SIGTERM' TERM
+trap 'clean_exit SIGINT' INT
+
+read -r up _ < /proc/uptime
+log "SESSION START i3_pid=$I3_PID interval=${INTERVAL}s kernel_uptime=${up}s $(uname -r) sdk=$(getprop ro.build.version.sdk 2>/dev/null)"
+
+n=0
+while kill -0 "$I3_PID" 2>/dev/null; do
+  n=$((n+1))
+  memavail=-; memfree=-; swapfree=-; cached=-
+  while read -r k v _; do
+    case $k in
+      MemAvailable:) memavail=$((v/1024)) ;;
+      MemFree:)      memfree=$((v/1024)) ;;
+      SwapFree:)     swapfree=$((v/1024)) ;;
+      Cached:)       cached=$((v/1024)) ;;
+    esac
+  done < /proc/meminfo
+
+  load=-
+  read -r load _ < /proc/loadavg
+  read -r up _ < /proc/uptime
+
+  psi=-
+  if [ -r /proc/pressure/memory ]; then
+    read -r _ psi _ < /proc/pressure/memory 2>/dev/null   # some avg10=..
+  fi
+
+  procs=0; app=0; x11=0; i3=0; term=0; claude=0
+  for d in /proc/[0-9]*; do
+    [ -r "$d/comm" ] || continue
+    procs=$((procs+1))
+    comm=-
+    read -r comm < "$d/comm" || continue
+    case $comm in
+      app_process*) app=$((app+1)) ;;
+      i3) i3=$((i3+1)) ;;
+      xfce4-terminal|lxterminal|kitty|st|wezterm*) term=$((term+1)) ;;
+      claude) claude=$((claude+1)) ;;
+    esac
+        case $comm in
+      main|termux-x11|app_process*)   # termux-x11 의 comm 은 보통 "main"
+        is_x11 "$d" && x11=$((x11+1))
+        ;;
+    esac
+  done
+
+  # 선택적 상세: 6번째(≈1분)마다 oom 점수·임계 프로세스 상태
+  extra=""
+  if [ $((n % 6)) -eq 0 ]; then
+    oom=-
+    [ -r "/proc/$I3_PID/oom_score_adj" ] && read -r oom < "/proc/$I3_PID/oom_score_adj"
+    extra=" i3_oom_adj=$oom"
+  fi
+
+  log "beat n=$n up=${up%.*}s mem_avail=${memavail}M mem_free=${memfree}M cached=${cached}M swap_free=${swapfree}M load=$load psi_mem=$psi procs=$procs app_process=$app x11=$x11 i3=$i3 terms=$term claude=$claude$extra"
+
+  sleep "$INTERVAL"
+done
+
+# i3 만 사라지고 이 스크립트는 살아 있는 경우: X 서버 생존 여부를 같이 남긴다
+# (X 도 같이 죽었으면 로그아웃/서버 크래시, X 만 살아 있으면 i3 단독 종료)
+x11_alive=0
+for d in /proc/[0-9]*; do
+  is_x11 "$d" && x11_alive=1
+done
+clean_exit "i3 pid $I3_PID gone, termux-x11 alive=$x11_alive"
